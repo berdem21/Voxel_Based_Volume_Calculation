@@ -1,0 +1,76 @@
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+
+directions = ['xy1','xy2','z1','z2']
+# Load the image
+image_name = "u87bmecD7_2D"
+
+x_axis = float(input('Please enter X axis in terms of micrometer:'))
+y_axis = float(input('Please enter Y axis in terms of micrometer:'))
+z_axis = float(input('Please enter Z axis in terms of micrometre:'))
+
+results = []
+for idx,dir in enumerate(directions):
+
+  image_path = image_name + '_' + dir + '.png'
+  image = cv2.imread(image_path)
+
+  # Convert to RGB (OpenCV loads as BGR)
+  image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
+  # Extract red regions using HSV thresholding
+  hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)
+
+  # Define red color range (two ranges to capture full hue wrap-around)
+  lower_red1 = np.array([0, 70, 50])
+  upper_red1 = np.array([10, 255, 255])
+  lower_red2 = np.array([170, 70, 50])
+  upper_red2 = np.array([180, 255, 255])
+
+  mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
+  mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
+  mask = cv2.bitwise_or(mask1, mask2)
+
+  # Clean the mask
+  mask_clean = cv2.medianBlur(mask, 5)
+
+  # Calculate area in pixels
+  red_pixels = np.sum(mask_clean > 0)
+
+  # Calculate total pixels for normalization
+  total_pixels = mask_clean.size
+
+  # Calculate percentage area
+  red_area_percent = (red_pixels / total_pixels)
+
+  results.append(red_area_percent)
+
+total_area = results[0] * x_axis * y_axis + results[1] * x_axis * y_axis
+total_area /= 2
+total_height = results[2] * z_axis + results[3] * z_axis
+total_height /= 2
+
+print('Total area for red voxels:', total_area, 'micrometer^2')
+print('Total height for red voxels:', total_height, 'micrometer')
+
+print('Red voxel volume', total_area * total_height, 'micrometer^3')
+# Show overlay visualization
+overlay = image_rgb.copy()
+overlay[mask_clean > 0] = [255, 255, 0]  # highlight red area in yellow
+blended = cv2.addWeighted(image_rgb, 0.6, overlay, 0.4, 0)
+
+plt.imshow(blended)
+plt.title(f"Detected red area: {red_area_percent:.2f}% of total")
+plt.axis("off")
+plt.show()
+
+# Result summary (pixel-based, to be converted to mm² using axis scale)
+result = {
+    "image_size_pixels": mask_clean.shape,
+    "red_pixel_count": int(red_pixels),
+    "total_pixel_count": int(total_pixels),
+    "red_area_percent": float(red_area_percent)
+}
+result
+
